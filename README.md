@@ -104,9 +104,14 @@ disk_used_pct = 90
 [[status_files]]               # shown in the Status tab
 title = "GPU reservation"
 path = "/home/lab/gpu.lock"
+
+[access]                       # who may connect from other machines (see Security)
+allow = ["192.168.1.0/24"]
+user = "team"
+password_hash = "$argon2id$…"  # sharetop hash < password-file
 ```
 
-The file is re-read every 30 seconds.
+The file is re-read every 30 seconds, except `[access]`, which is read at start.
 
 Command-line options:
 
@@ -139,8 +144,13 @@ kernel gives it back when needed.
 
 - **It never reads process command lines or environments.** They routinely carry passwords and tokens. Processes are
   shown by name (`comm`) only.
-- **It listens on loopback by default.** There is no authentication. To reach it, use an SSH tunnel, or put it behind
-  something that authenticates if you bind it elsewhere.
+- **It listens on loopback by default**, and anyone on the host itself, or coming through an SSH tunnel, gets in. To
+  open it to other machines, bind it elsewhere (`--bind 0.0.0.0:8099`) and say who may connect in `[access]`:
+  networks (`allow`), and optionally a user and password (`user`, `password_hash`). Anything else gets a 403. Only an
+  argon2 hash of the password is stored; make it with `sharetop hash < password-file`. The browser asks once and
+  remembers it.
+- **The password travels in clear over plain HTTP** (HTTP Basic). Do not reuse a password that matters elsewhere,
+  or put sharetop behind a reverse proxy with TLS.
 - **It changes nothing on the host.** The container runs read-only, with every capability dropped except
   `SYS_PTRACE` and `DAC_READ_SEARCH`. The first reads which folder another user's process runs from; the second walks
   every home for the disk breakdown. Homes, `/etc/passwd` and cgroups are mounted read-only.

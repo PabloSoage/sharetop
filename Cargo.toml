@@ -12,8 +12,12 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+argon2 = "0.5"
 axum = "0.8"
+base64 = "0.22"
 libc = "0.2"
+# OsRng, for the password hash salt
+rand_core = { version = "0.6", features = ["getrandom"] }
 nvml-wrapper = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -16,6 +16,8 @@ use std::time::SystemTime;
 
 use serde::Deserialize;
 
+use crate::access::AccessConfig;
+
 pub const SYSTEM: &str = "system";
 pub const UNKNOWN: &str = "?";
 
@@ -66,6 +68,8 @@ pub struct Config {
     /// `"<compose project>" = "<owner>"`
     pub projects: HashMap<String, String>,
     pub status_files: Vec<StatusFile>,
+    /// Who may connect from other machines. Read once at start.
+    pub access: AccessConfig,
 }
 
 impl Default for Config {
@@ -81,6 +85,7 @@ impl Default for Config {
             containers: HashMap::new(),
             projects: HashMap::new(),
             status_files: Vec::new(),
+            access: AccessConfig::default(),
         }
     }
 }

@@ -41,3 +41,11 @@ system = "System"
 [[status_files]]
 title = "GPU reservation"
 path = "/home/lab/gpu.lock"
+
+# Who may connect from other machines (read once at start; restart to change it). From the host itself, and so
+# through an SSH tunnel, anyone gets in. Run sharetop with --bind 0.0.0.0:8099 for this to matter.
+[access]
+allow = ["192.168.1.0/24", "10.8.0.0/24"]   # e.g. the office LAN and the VPN; empty means the host only
+user = "team"
+# From `sharetop hash < password-file`. Without it, the allowed networks get in with no password.
+# password_hash = "$argon2id$v=19$m=19456,t=2,p=1$…"

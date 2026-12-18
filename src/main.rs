@@ -5,11 +5,13 @@
 //!
 //! ```text
 //! sharetop                                   # 127.0.0.1:8099, config in /etc/sharetop/sharetop.toml
-//! sharetop --bind 0.0.0.0:8099               # opens a port to the network: there is no authentication
+//! sharetop --bind 0.0.0.0:8099               # also from the networks in [access], with its password if set
+//! sharetop hash < password-file              # argon2 hash for [access] password_hash
 //! ```
 //!
 //! It is meant to run in a container with `--pid=host`, `--network host` and the host's homes under `/host` (README).
 
+mod access;
 mod collect;
 mod config;
 mod disk;
@@ -101,7 +103,9 @@ USAGE: sharetop [OPTIONS]
   --sample-secs N        live sampling period (default 2)
   --history-hours N      in-memory history (default 24)
   --disk-hours N         disk breakdown period (default 6)
-  -h, --help             this help";
+  -h, --help             this help
+
+  sharetop hash          read a password on stdin and print its hash for [access] password_hash";
 
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
@@ -142,8 +146,14 @@ fn parse_args() -> Result<Args, String> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("hash") {
+        println!("{}", access::hash_from_stdin()?);
+        return Ok(());
+    }
     let a = parse_args().map_err(|e| anyhow::anyhow!(e))?;
-    let mut col = Collector::new(ConfigFile::new(a.config.clone()), a.host_root.clone());
+    let cfg = ConfigFile::new(a.config.clone());
+    let acc = Arc::new(access::Access::new(&cfg.config.access)?);
+    let mut col = Collector::new(cfg, a.host_root.clone());
     let first = col.sample().await;
     let (tx, rx) = watch::channel(Arc::new(first));
     let app = Arc::new(App {
@@ -191,10 +201,22 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/stream", get(stream))
         .route("/api/history", get(history))
         .route("/api/disk", get(disk_report))
-        .with_state(app);
+        .with_state(app)
+        .layer(axum::middleware::from_fn_with_state(
+            acc.clone(),
+            access::guard,
+        ));
     let listener = tokio::net::TcpListener::bind(a.bind).await?;
-    eprintln!("sharetop listening on http://{}", a.bind);
-    axum::serve(listener, router).await?;
+    eprintln!(
+        "sharetop listening on http://{} (access: {})",
+        a.bind,
+        acc.describe()
+    );
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
