@@ -1,0 +1,27 @@
+[package]
+name = "sharetop"
+version = "0.1.0"
+edition = "2021"
+description = "A tiny web monitor for shared Linux servers: who is using how much CPU, RAM, GPU and disk, per person, container and process"
+license = "MIT"
+repository = "https://github.com/PabloSoage/sharetop"
+readme = "README.md"
+keywords = ["monitoring", "docker", "gpu", "cgroups", "linux"]
+categories = ["command-line-utilities", "visualization"]
+publish = false
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+libc = "0.2"
+nvml-wrapper = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "process", "sync", "fs"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"

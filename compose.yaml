@@ -1,0 +1,39 @@
+# sharetop next to the host it watches. Read-only everywhere; it listens on the host's loopback only.
+#   docker compose up -d --build
+#   then, from your laptop: ssh -N -L 8099:127.0.0.1:8099 <server>  and open http://localhost:8099
+services:
+  sharetop:
+    build: .
+    image: sharetop:latest
+    container_name: sharetop
+    restart: unless-stopped
+    command: ["--bind", "127.0.0.1:8099"]
+    # The host's processes, network counters and cgroups, as they are
+    pid: host
+    network_mode: host
+    cgroup: host
+    read_only: true
+    cap_drop: [ALL]
+    # Reading other users' process working directories and walking every home for the disk breakdown
+    cap_add: [SYS_PTRACE, DAC_READ_SEARCH]
+    mem_limit: 256m
+    cpus: 1
+    labels:
+      owner: system
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home:/host/home:ro
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/hostname:/host/etc/hostname:ro
+      - ./sharetop.toml:/etc/sharetop/sharetop.toml:ro
+    # NVIDIA GPUs (needs the NVIDIA Container Toolkit). Remove this block on machines without one.
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, utility]

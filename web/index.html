@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sharetop</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1c2330; --muted: #677387; --line: #e2e6ec; --accent: #2f6fde;
+  --warn: #d97706; --bad: #d64545; --track: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #11151c; --panel: #181e27; --text: #e5e9f0; --muted: #8b97a8; --line: #2a3340; --accent: #6ea2ff;
+          --warn: #f0a83a; --bad: #ff6b6b; --track: #232b37; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+         position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav button { border: 0; background: none; color: var(--muted); padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+nav button.on { background: var(--track); color: var(--text); font-weight: 600; }
+nav button[hidden] { display: none; }
+#state { margin-left: auto; color: var(--muted); font-size: 12px; }
+main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+section { display: none; }
+section.on { display: block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.big { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sub { color: var(--muted); font-size: 12px; }
+canvas { width: 100%; height: 60px; display: block; margin-top: 6px; }
+canvas.tall { height: 220px; }
+.alerts div { background: color-mix(in srgb, var(--bad) 14%, var(--panel)); border: 1px solid var(--bad); border-radius: 8px;
+              padding: 8px 12px; margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+th, td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+th.sort { cursor: pointer; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+.wrap { overflow-x: auto; margin: 12px 0; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.bar { height: 18px; display: flex; border-radius: 5px; overflow: hidden; background: var(--track); margin: 8px 0; }
+.bar span { height: 100%; }
+.meter { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+details summary { cursor: pointer; }
+.muted { color: var(--muted); }
+h2 { font-size: 15px; margin: 18px 0 6px; }
+pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+input[type=search] { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); min-width: 220px; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--track); color: var(--muted); }
+@media (max-width: 640px) { main { padding: 10px; } .big { font-size: 20px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">sharetop</h1>
+  <nav id="tabs">
+    <button data-t="overview" class="on">Overview</button><button data-t="owners">Owners</button>
+    <button data-t="envs">Environments</button><button data-t="gpu">GPU</button><button data-t="procs">Processes</button>
+    <button data-t="status" hidden>Status</button><button data-t="disk">Disk</button>
+  </nav>
+  <span id="state">connecting…</span>
+</header>
+<main>
+  <section id="overview" class="on">
+    <div class="alerts" id="alerts"></div>
+    <div class="grid" id="cards"></div>
+    <h2>Memory now, by owner</h2>
+    <div class="bar" id="membar"></div>
+    <div class="legend" id="memlegend"></div>
+  </section>
+  <section id="owners">
+    <div class="wrap"><table id="ownerTable"></table></div>
+    <div class="card"><h3>Memory by owner, history (GB)</h3><canvas class="tall" id="ownersMem"></canvas><div class="legend" id="ownersMemLegend"></div></div>
+    <div class="card" style="margin-top:12px"><h3>CPU by owner, history (cores)</h3><canvas class="tall" id="ownersCpu"></canvas></div>
+  </section>
+  <section id="envs"><div id="envList"></div></section>
+  <section id="gpu"><div id="gpuList"></div></section>
+  <section id="procs">
+    <p><input type="search" id="pfilter" placeholder="Filter by owner, command or container"></p>
+    <div class="wrap"><table id="procTable"></table></div>
+    <p class="sub">Only processes using some CPU, memory or swap. Command lines are never read: they may hold secrets.</p>
+  </section>
+  <section id="status"><div class="grid" id="statusList"></div></section>
+  <section id="disk"><div id="diskReport"><p class="muted">Computing (takes a few minutes after start)…</p></div></section>
+</main>
+<script>
+"use strict";
+let snap = null, hist = [], disk = null, procSort = "cpu";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const gb = (x) => x == null ? "–" : x < 1 ? (x * 1024).toFixed(0) + " MB" : x.toFixed(1) + " GB";
+const pct = (a, b) => b > 0 ? (100 * a / b).toFixed(0) + " %" : "–";
+const rate = (b) => b < 1024 ? b.toFixed(0) + " B/s" : b < 1048576 ? (b / 1024).toFixed(0) + " KB/s" : (b / 1048576).toFixed(1) + " MB/s";
+const dur = (s) => s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? (s / 3600).toFixed(1) + " h" : Math.round(s / 86400) + " d";
+const day = (ts) => new Date(ts * 1000).toLocaleDateString();
+const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const PALETTE = ["#2f6fde", "#e0782f", "#2a9d8f", "#c2417a", "#7b5bd6", "#c9a227", "#4b9b3e", "#d64545", "#5aa9e6", "#8d6e63"];
+const colors = {};
+function color(key) {
+  if (key === "system") return "#8b97a8";
+  if (key === "?") return "#b0b8c4";
+  if (!colors[key]) { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; colors[key] = PALETTE[h % PALETTE.length]; }
+  return colors[key];
+}
+const name = (k) => (snap?.names?.[k]) || k;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function setupCanvas(c) {
+  const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d);
+  const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0);
+  return [g, r.width, r.height];
+}
+function spark(c, vals, max, col) {
+  const [g, w, h] = setupCanvas(c);
+  g.clearRect(0, 0, w, h);
+  if (vals.length < 2) return;
+  const m = Math.max(max || 0, ...vals, 1e-9);
+  g.beginPath();
+  vals.forEach((v, i) => { const x = i / (vals.length - 1) * w, y = h - 2 - v / m * (h - 4); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+  g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.globalAlpha = .12; g.fillStyle = col; g.fill(); g.globalAlpha = 1;
+}
+function stacked(c, idx, max, unit) {
+  const [g, w, h] = setupCanvas(c);
+  g.clearRect(0, 0, w, h);
+  if (hist.length < 2) return [];
+  const val = (p, k) => p.owners.find((o) => o[0] === k)?.[idx] || 0;
+  const keys = [...new Set(hist.flatMap((p) => p.owners.map((o) => o[0])))];
+  const order = keys.map((k) => [k, hist.reduce((s, p) => s + val(p, k), 0)]).filter((t) => t[1] > 0).sort((a, b) => b[1] - a[1]).map((t) => t[0]);
+  const top = 14, plotH = h - top - 16;
+  g.strokeStyle = css("--line"); g.fillStyle = css("--muted"); g.font = "11px system-ui"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = top + plotH - i / 4 * plotH;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    g.fillText((max * i / 4).toFixed(0) + unit, 2, y - 2);
+  }
+  const base = new Array(hist.length).fill(0), X = (i) => i / (hist.length - 1) * w, Y = (v) => top + plotH - v / max * plotH;
+  for (const k of order) {
+    const ys = hist.map((p, i) => base[i] + val(p, k));
+    g.beginPath();
+    ys.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+    for (let i = hist.length - 1; i >= 0; i--) g.lineTo(X(i), Y(base[i]));
+    g.closePath(); g.fillStyle = color(k); g.globalAlpha = .75; g.fill(); g.globalAlpha = 1;
+    ys.forEach((v, i) => base[i] = v);
+  }
+  g.fillStyle = css("--muted");
+  g.fillText(hm(hist[0].ts), 2, h - 2);
+  const end = hm(hist[hist.length - 1].ts); g.fillText(end, w - g.measureText(end).width - 2, h - 2);
+  return order;
+}
+const dot = (k) => `<i class="dot" style="background:${color(k)}"></i>`;
+function meter(v, max) {
+  const r = v / (max || 1), col = r > .9 ? "var(--bad)" : r > .75 ? "var(--warn)" : "var(--accent)";
+  return `<div class="meter"><i style="width:${Math.max(0, Math.min(100, 100 * r))}%;background:${col}"></i></div>`;
+}
+
+function renderOverview() {
+  const h = snap.host, gs = snap.gpus;
+  $("alerts").innerHTML = snap.alerts.map((a) => `<div>${esc(a)}</div>`).join("");
+  const used = h.mem_total - h.mem_avail;
+  const gUtil = gs.length ? gs.reduce((s, g) => s + g.util, 0) / gs.length : 0;
+  const gUsed = gs.reduce((s, g) => s + g.mem_used, 0), gTotal = gs.reduce((s, g) => s + g.mem_total, 0);
+  const cards = [
+    ["CPU", h.cpu_pct.toFixed(0) + " %", `load ${h.load.map((x) => x.toFixed(1)).join(" · ")} (${h.ncpu} threads)`, hist.map((p) => p.cpu), 100, h.cpu_pct, 100],
+    ["Memory", `${gb(used)} of ${gb(h.mem_total)}`, `available ${gb(h.mem_avail)} · processes ${gb(h.mem_anon)} · cache ${gb(h.mem_cache)}`, hist.map((p) => p.mem), h.mem_total, used, h.mem_total],
+    ["Swap", `${gb(h.swap_used)} of ${gb(h.swap_total)}`, "what does not fit in memory", hist.map((p) => p.swap), h.swap_total, h.swap_used, h.swap_total],
+    ["Memory pressure", h.psi_some10.toFixed(1) + " %", `time spent waiting for memory · 60 s: ${h.psi_some60.toFixed(1)} %`, hist.map((p) => p.psi), 100, h.psi_some10, 100],
+  ];
+  if (gs.length) {
+    cards.push(["GPU", gUtil.toFixed(0) + " %", `${gs.length} × ${gs[0].name}`, hist.map((p) => p.gpu), 100, gUtil, 100]);
+    cards.push(["GPU memory", `${gb(gUsed)} of ${gb(gTotal)}`, `${gs.reduce((s, g) => s + g.procs.length, 0)} processes`, hist.map((p) => p.gpu_mem), gTotal, gUsed, gTotal]);
+  }
+  cards.push(["Disk", `${gb(h.disk_used)} of ${gb(h.disk_total)}`, `${pct(h.disk_used, h.disk_total)} · read ${rate(h.disk_read)} · write ${rate(h.disk_write)}`, null, 0, h.disk_used, h.disk_total]);
+  cards.push(["Network", "↓ " + rate(h.net_rx), `↑ ${rate(h.net_tx)} · up ${dur(h.uptime)}`, hist.map((p) => p.rx + p.tx), 0, 0, 0]);
+  $("cards").innerHTML = cards.map((c, i) => `<div class="card"><h3>${c[0]}</h3><div class="big">${esc(c[1])}</div>
+    <div class="sub">${esc(c[2])}</div>${c[6] ? meter(c[5], c[6]) : ""}${c[3] ? `<canvas id="sp${i}"></canvas>` : ""}</div>`).join("");
+  cards.forEach((c, i) => c[3] && spark($("sp" + i), c[3], c[4], css("--accent")));
+  const parts = snap.owners.filter((o) => o.mem > 0.05);
+  const other = Math.max(0, used - parts.reduce((s, o) => s + o.mem, 0));
+  $("membar").innerHTML = parts.map((o) => `<span title="${esc(name(o.key))}: ${gb(o.mem)}" style="width:${100 * o.mem / h.mem_total}%;background:${color(o.key)}"></span>`).join("")
+    + `<span title="kernel and cache: ${gb(other)}" style="width:${100 * other / h.mem_total}%;background:${css("--line")}"></span>`;
+  $("memlegend").innerHTML = parts.map((o) => `<span>${dot(o.key)}${esc(name(o.key))} ${gb(o.mem)}</span>`).join("")
+    + `<span><i class="dot" style="background:${css("--line")}"></i>kernel and cache ${gb(other)}</span><span>free ${gb(h.mem_avail)}</span>`;
+}
+
+function renderOwners() {
+  const h = snap.host, gTotal = snap.gpus.reduce((s, g) => s + g.mem_total, 0);
+  const dk = {}; (disk?.owners || []).forEach((o) => dk[o.key] = o.files + o.volumes);
+  $("ownerTable").innerHTML = `<tr><th>Owner</th><th class="n">Memory</th><th class="n">% mem</th><th class="n">Swap</th><th class="n">Cores</th>
+    <th class="n">% CPU</th><th class="n">GPU mem</th><th class="n">% GPU mem</th><th class="n">Disk</th><th class="n">Containers</th><th class="n">Processes</th></tr>` +
+    snap.owners.map((o) => `<tr><td>${dot(o.key)}${esc(name(o.key))}${name(o.key) !== o.key ? ` <span class="muted">${esc(o.key)}</span>` : ""}</td>
+      <td class="n">${gb(o.mem)}</td><td class="n">${pct(o.mem, h.mem_total)}</td><td class="n">${gb(o.swap)}</td>
+      <td class="n">${(o.cpu / 100).toFixed(1)}</td><td class="n">${pct(o.cpu / 100, h.ncpu)}</td>
+      <td class="n">${o.gpu_mem ? gb(o.gpu_mem) : ""}</td><td class="n">${o.gpu_mem && gTotal ? pct(o.gpu_mem, gTotal) : ""}</td>
+      <td class="n">${dk[o.key] != null ? gb(dk[o.key]) : ""}</td><td class="n">${o.containers || ""}</td><td class="n">${o.procs || ""}</td></tr>`).join("");
+  const keys = stacked($("ownersMem"), 1, Math.ceil(h.mem_total), " GB");
+  $("ownersMemLegend").innerHTML = keys.map((k) => `<span>${dot(k)}${esc(name(k))}</span>`).join("");
+  stacked($("ownersCpu"), 2, h.ncpu, "");
+}
+
+function renderEnvs() {
+  const row = (e) => `<tr><td><details><summary>${dot(e.owner)}${esc(e.name)}</summary>
+      <table style="margin:6px 0">${e.containers.map((c) => `<tr><td>${esc(c.name)}</td><td class="muted">${esc(c.image)}</td>
+      <td class="n">${gb(c.mem)}</td><td class="n">${c.swap > .05 ? gb(c.swap) : ""}</td><td class="n">${(c.cpu / 100).toFixed(2)}</td></tr>`).join("")}</table></details></td>
+    <td><span class="tag">${esc(e.kind)}</span></td><td>${esc(e.owner_name)}</td><td class="n">${e.running}${e.stopped ? ` <span class="muted">+${e.stopped} stopped</span>` : ""}</td>
+    <td class="n">${e.running ? gb(e.mem) : ""}</td><td class="n">${e.swap > .05 ? gb(e.swap) : ""}</td><td class="n">${e.running ? (e.cpu / 100).toFixed(2) : ""}</td>
+    <td class="n">${day(e.created)}</td></tr>`;
+  const head = `<tr><th>Environment</th><th>Kind</th><th>Owner</th><th class="n">Containers</th><th class="n">Memory</th><th class="n">Swap</th><th class="n">Cores</th><th class="n">Created</th></tr>`;
+  const open = new Set([...document.querySelectorAll("#envList details[open] summary")].map((s) => s.textContent));
+  const run = snap.envs.filter((e) => e.running), stop = snap.envs.filter((e) => !e.running);
+  $("envList").innerHTML = `<h2>Running (${run.length})</h2><div class="wrap"><table>${head}${run.map(row).join("")}</table></div>
+    <h2>Stopped (${stop.length})</h2><div class="wrap"><table>${head}${stop.map(row).join("")}</table></div>`;
+  document.querySelectorAll("#envList details").forEach((d) => { if (open.has(d.querySelector("summary").textContent)) d.open = true; });
+}
+
+function renderGpu() {
+  if (!snap.gpus.length) { $("gpuList").innerHTML = `<p class="muted">No GPU data (no NVIDIA GPU, or the container has no access to NVML).</p>`; return; }
+  $("gpuList").innerHTML = snap.gpus.map((g) => `<h2>GPU ${g.index}: ${esc(g.name)}</h2><div class="grid">
+      <div class="card"><h3>Utilisation</h3><div class="big">${g.util} %</div>${meter(g.util, 100)}</div>
+      <div class="card"><h3>Memory</h3><div class="big">${gb(g.mem_used)} of ${gb(g.mem_total)}</div>${meter(g.mem_used, g.mem_total)}</div>
+      <div class="card"><h3>Temperature and power</h3><div class="big">${g.temp} °C · ${g.power.toFixed(0)} W</div><div class="sub">fan ${g.fan} %</div></div></div>
+    <div class="wrap"><table><tr><th>Process or container</th><th>Owner</th><th class="n">pid</th><th class="n">GPU memory</th></tr>
+    ${g.procs.length ? g.procs.map((p) => `<tr><td>${esc(p.what)}</td><td>${dot(p.owner)}${esc(name(p.owner))}</td><td class="n">${p.pid}</td><td class="n">${gb(p.mem)}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="muted">Nothing on this GPU</td></tr>`}</table></div>`).join("")
+    + `<div class="grid"><div class="card"><h3>Utilisation, history (average)</h3><canvas id="gu"></canvas></div><div class="card"><h3>Memory, history (total)</h3><canvas id="gm"></canvas></div></div>`;
+  spark($("gu"), hist.map((p) => p.gpu), 100, css("--accent"));
+  spark($("gm"), hist.map((p) => p.gpu_mem), snap.gpus.reduce((s, g) => s + g.mem_total, 0), css("--accent"));
+}
+
+function renderProcs() {
+  const f = $("pfilter").value.toLowerCase();
+  const ps = snap.procs.filter((p) => !f || [p.comm, p.user, p.owner, name(p.owner), p.ctr].some((x) => String(x).toLowerCase().includes(f)));
+  ps.sort((a, b) => b[procSort] - a[procSort]);
+  const th = (k, t) => `<th class="n sort" data-s="${k}">${t}${procSort === k ? " ▾" : ""}</th>`;
+  $("procTable").innerHTML = `<tr><th class="n">pid</th><th>Owner</th><th>User</th><th>Command</th><th>Container</th><th>State</th>
+    ${th("cpu", "CPU %")}${th("mem", "Memory")}${th("swap", "Swap")}${th("elapsed", "Running for")}</tr>` +
+    ps.map((p) => `<tr><td class="n">${p.pid}</td><td>${dot(p.owner)}${esc(name(p.owner))}</td><td>${esc(p.user)}</td><td>${esc(p.comm)}</td>
+      <td class="muted">${esc(p.ctr)}</td><td>${esc(p.state)}</td><td class="n">${p.cpu.toFixed(0)}</td><td class="n">${gb(p.mem)}</td>
+      <td class="n">${p.swap > .01 ? gb(p.swap) : ""}</td><td class="n">${dur(p.elapsed)}</td></tr>`).join("");
+  document.querySelectorAll("#procTable th.sort").forEach((t) => t.onclick = () => { procSort = t.dataset.s; renderProcs(); });
+}
+
+function renderStatus() {
+  $("statusList").innerHTML = snap.status.map((s) => `<div class="card"><h3>${esc(s.title)}</h3>
+    ${s.text.trim() ? `<pre>${esc(s.text)}</pre>` : `<div class="muted">empty or missing</div>`}</div>`).join("");
+}
+
+function renderDisk() {
+  if (!disk) return;
+  const d = disk, files = d.owners.reduce((s, o) => s + o.files, 0);
+  const rest = Math.max(0, d.used - files - d.images - d.build_cache - d.containers_rw - d.volumes - d.swap);
+  $("diskReport").innerHTML = `<div class="grid">
+      <div class="card"><h3>Disk</h3><div class="big">${gb(d.used)} of ${gb(d.total)}</div><div class="sub">${pct(d.used, d.total)} · computed ${dur(Date.now() / 1000 - d.at)} ago in ${d.secs.toFixed(0)} s</div>${meter(d.used, d.total)}</div>
+      <div class="card"><h3>Docker</h3><div class="sub">images ${gb(d.images)} · volumes ${gb(d.volumes)} · build cache ${gb(d.build_cache)} · container layers ${gb(d.containers_rw)}</div></div>
+      <div class="card"><h3>Swap and the rest</h3><div class="sub">swap files ${gb(d.swap)} · system and everything else ${gb(rest)}</div></div></div>
+    <h2>By owner</h2><div class="wrap"><table><tr><th>Owner</th><th class="n">Files</th><th class="n">Docker volumes</th><th class="n">Total</th><th class="n">% of disk</th></tr>
+    ${d.owners.map((o) => `<tr><td>${dot(o.key)}${esc(o.name)}</td><td class="n">${gb(o.files)}</td><td class="n">${o.volumes ? gb(o.volumes) : ""}</td>
+      <td class="n">${gb(o.files + o.volumes)}</td><td class="n">${pct(o.files + o.volumes, d.total)}</td></tr>`).join("")}</table></div>
+    <h2>Largest folders</h2><div class="wrap"><table><tr><th>Folder</th><th>Owner</th><th class="n">Size</th></tr>
+    ${d.dirs.map((x) => `<tr><td>${esc(x.path)}</td><td>${esc(name(x.owner))}</td><td class="n">${gb(x.size)}</td></tr>`).join("")}</table></div>`;
+}
+
+const renders = { overview: renderOverview, owners: renderOwners, envs: renderEnvs, gpu: renderGpu, procs: renderProcs, status: renderStatus, disk: renderDisk };
+let current = "overview";
+try { current = localStorage.getItem("sharetop-tab") || "overview"; } catch (e) { /* storage may be unavailable */ }
+function show(t) {
+  if (!renders[t]) t = "overview";
+  current = t;
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === t));
+  try { localStorage.setItem("sharetop-tab", t); } catch (e) { /* ignore */ }
+  render();
+}
+function render() { if (snap) renders[current](); }
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => show(b.dataset.t));
+$("pfilter").oninput = renderProcs;
+
+async function loadHistory() { try { hist = await (await fetch("api/history")).json(); } catch (e) { /* retry later */ } }
+async function loadDisk() { try { disk = await (await fetch("api/disk")).json(); if (current === "disk" || current === "owners") render(); } catch (e) { /* retry later */ } }
+function connect() {
+  const es = new EventSource("api/stream");
+  es.onmessage = (m) => {
+    snap = JSON.parse(m.data);
+    document.querySelector('nav button[data-t="status"]').hidden = !snap.status.length;
+    if (snap.host.hostname) { $("title").textContent = snap.host.hostname; document.title = snap.host.hostname + " · sharetop"; }
+    $("state").textContent = "live · " + hm(snap.ts);
+    render();
+  };
+  es.onerror = () => { $("state").textContent = "disconnected, retrying…"; };
+}
+(async () => {
+  await loadHistory(); loadDisk(); connect(); show(current);
+  setInterval(loadHistory, 30000); setInterval(loadDisk, 300000);
+  window.addEventListener("resize", render);
+})();
+</script>
+</body>
+</html>

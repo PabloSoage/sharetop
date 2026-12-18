@@ -1,0 +1,43 @@
+# sharetop configuration. Every key is optional; without a file, each Linux account is its own owner.
+# sharetop re-reads this file every 30 seconds, so edits need no restart.
+
+# Where the users' homes live on the host
+home = "/home"
+# Accounts with a uid at or above this are people; below it, "system"
+uid_min = 1000
+# Container label that names its owner (e.g. `docker run --label owner=alice …`)
+owner_label = "owner"
+# Accounts several people log into. Inside them, ownership goes by first-level folder: /home/<account>/<folder>
+shared_accounts = ["lab"]
+
+[alerts]
+memory_pressure_pct = 20   # tasks waited for memory this share of the last 10 s
+swap_used_pct = 80
+mem_available_pct = 10     # available memory below this share of the total
+disk_used_pct = 90
+
+# Names shown instead of account names
+[display_names]
+alice = "Alice"
+bob = "Bob"
+system = "System"
+"?" = "Unknown"
+
+# Folders of shared accounts → owner
+[folders]
+"lab/alice-experiments" = "alice"
+"lab/shared-datasets" = "team"
+
+# Container name prefix → owner; "kind:<cluster>" for kind clusters
+[containers]
+"bob-" = "bob"
+"kind:dev" = "alice"
+
+# Compose project → owner (also gives an owner to volumes whose containers are gone)
+[projects]
+"ml-stack" = "bob"
+
+# Small files to show in the Status tab: locks, queue holders, notes… JSON is pretty-printed.
+[[status_files]]
+title = "GPU reservation"
+path = "/home/lab/gpu.lock"
