@@ -183,6 +183,11 @@ at run time, so the binary also starts on machines without an NVIDIA driver.
 - NVIDIA GPUs only, through NVML.
 - History lives in memory and restarts with the process.
 
+## Support
+
+This is made in spare time and given away. If it is useful to you, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/pablosoage). Nothing is locked behind it.
+
 ## License
 
 [MIT](LICENSE)
